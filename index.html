@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1A1D21">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Dante L1 — 欠け回収</title>
+<style>
+:root{
+  --panel:#23262B; --panel-lo:#1A1D21; --panel-hi:#2C3037;
+  --silk:#8A9199; --silk-dim:#5A6169;
+  --led-off:#2E3238; --led-go:#35C46A; --led-over:#E8B33A; --led-clip:#E2483D;
+  --paper:#F7F5EF; --ink:#1D1F22; --ink-dim:#6B6F74; --rule:#DAD6CB;
+  --mono:ui-monospace,"SF Mono",Menlo,"Roboto Mono","Courier New",monospace;
+  --jp:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",YuGothic,"Noto Sans JP",system-ui,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:var(--panel-lo); color:var(--silk); font-family:var(--jp);
+  font-size:15px; line-height:1.65; overscroll-behavior-y:none;
+  padding:0 0 env(safe-area-inset-bottom);
+}
+.wrap{max-width:560px;margin:0 auto;padding:0 14px 64px}
+button{font-family:inherit;font-size:inherit;cursor:pointer;border:0;background:none;color:inherit}
+:focus-visible{outline:2px solid var(--led-over);outline-offset:2px}
+
+/* silkscreen label — gear faceplate lettering */
+.silk{font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--silk-dim)}
+
+/* ---------- header ---------- */
+header{
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  padding:16px 2px 12px;border-bottom:1px solid #000;
+}
+header .unit{font-family:var(--mono);font-size:11px;letter-spacing:.2em;color:var(--silk);text-transform:uppercase}
+header .rev{font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--silk-dim)}
+.sync{display:inline-flex;align-items:center;gap:5px}
+.sync i{width:6px;height:6px;border-radius:50%;background:var(--led-go);display:block;box-shadow:0 0 6px var(--led-go)}
+.sync.off i{background:var(--led-clip);box-shadow:0 0 6px var(--led-clip)}
+
+/* ---------- big number ---------- */
+.readout{padding:26px 2px 18px;text-align:center}
+.readout .val{
+  font-family:var(--mono);font-weight:600;font-variant-numeric:tabular-nums;
+  font-size:76px;line-height:.9;color:var(--paper);letter-spacing:-.03em;
+}
+.readout .val.zero{color:var(--led-go);text-shadow:0 0 24px rgba(53,196,106,.4)}
+.readout .cap{margin-top:10px}
+.readout .delta{
+  margin-top:6px;font-family:var(--mono);font-size:12px;letter-spacing:.08em;
+  color:var(--led-go);min-height:1.2em;
+}
+.readout .delta.none{color:var(--silk-dim)}
+
+/* ---------- meter bridge (signature) ---------- */
+.bridge{
+  background:var(--panel);border:1px solid #000;border-radius:3px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+  padding:14px 8px 10px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;
+}
+.strip{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
+.strip .clip{
+  width:100%;height:4px;border-radius:1px;background:var(--led-off);transition:background .2s;
+}
+.strip.due .clip{background:var(--led-clip);box-shadow:0 0 7px rgba(226,72,61,.75)}
+.ladder{
+  position:relative;width:100%;height:132px;background:var(--panel-lo);
+  border-radius:2px;padding:3px;display:flex;flex-direction:column-reverse;gap:2px;
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.6);
+}
+.seg{flex:1;border-radius:1px;background:var(--led-off)}
+.seg.on{background:var(--led-go);box-shadow:0 0 5px rgba(53,196,106,.55)}
+.seg.on.over{background:var(--led-over);box-shadow:0 0 5px rgba(232,179,58,.55)}
+/* the 80% pass gate, drawn as the 0dB reference mark */
+.gate{position:absolute;left:-4px;right:-4px;height:1px;background:var(--paper);opacity:.5}
+.strip .pct{font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums;color:var(--paper)}
+.strip .nm{font-family:var(--mono);font-size:9px;letter-spacing:.1em;color:var(--silk-dim);text-transform:uppercase}
+.bridge .legend{grid-column:1/-1;margin-top:4px;text-align:center}
+
+/* ---------- next action ---------- */
+.next{
+  margin-top:14px;background:var(--panel);border:1px solid #000;border-radius:3px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);padding:16px 14px;
+}
+.next .lbl{margin-bottom:8px}
+.next .title{color:var(--paper);font-size:17px;font-weight:600;line-height:1.4}
+.next .meta{font-family:var(--mono);font-size:11px;color:var(--silk-dim);margin-top:6px;letter-spacing:.05em}
+.go{
+  margin-top:14px;width:100%;padding:15px;border-radius:3px;
+  background:var(--led-go);color:#0C1A11;font-weight:700;font-size:16px;
+  letter-spacing:.04em;box-shadow:0 1px 0 rgba(255,255,255,.25) inset;
+}
+.go:active{transform:translateY(1px)}
+.go.sec{background:var(--panel-hi);color:var(--paper);box-shadow:inset 0 0 0 1px #000}
+
+/* ---------- gaps list ---------- */
+.gaps{margin-top:14px}
+.gaps h2{margin:0 0 8px;padding-left:2px}
+.gap{
+  background:var(--panel);border-left:2px solid var(--led-clip);border-radius:0 2px 2px 0;
+  padding:9px 11px;margin-bottom:5px;font-size:13.5px;color:var(--silk);line-height:1.55;
+}
+.gap b{color:var(--paper);font-weight:600}
+.muted{color:var(--silk-dim);font-size:13px;padding:2px}
+
+/* ---------- session ---------- */
+.stage{padding-top:14px}
+.crumb{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.quit{font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--silk-dim);text-transform:uppercase}
+.progress{height:2px;background:var(--panel);border-radius:1px;overflow:hidden;margin-bottom:16px}
+.progress i{display:block;height:100%;background:var(--led-go);transition:width .3s}
+
+/* paper sheet — the only light surface. you write from your own head here. */
+.sheet{
+  background:var(--paper);color:var(--ink);border-radius:2px;padding:18px 16px 16px;
+  box-shadow:0 8px 28px rgba(0,0,0,.5);
+}
+.sheet h3{margin:0 0 4px;font-size:18px;color:var(--ink);line-height:1.4}
+.sheet .lead{font-size:13px;color:var(--ink-dim);margin:0 0 14px;line-height:1.6}
+.sheet textarea{
+  width:100%;min-height:200px;border:0;border-top:1px solid var(--rule);
+  background:repeating-linear-gradient(var(--paper) 0 30px,var(--rule) 30px 31px);
+  line-height:31px;padding:0;font-family:var(--jp);font-size:15px;color:var(--ink);
+  resize:vertical;outline:none;
+}
+.sheet .hint{font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--ink-dim);text-transform:uppercase;margin-bottom:8px}
+
+/* cue check — self-scoring against the note's own recall bullets */
+.cue{
+  display:flex;gap:10px;align-items:flex-start;padding:11px 12px;margin-bottom:5px;
+  background:var(--panel);border-radius:2px;text-align:left;width:100%;
+  border-left:2px solid var(--silk-dim);transition:border-color .15s,background .15s;
+}
+.cue .tick{
+  font-family:var(--mono);font-size:11px;color:var(--silk-dim);flex:0 0 auto;
+  width:16px;padding-top:1px;
+}
+.cue .txt{font-size:13.5px;line-height:1.6;color:var(--silk)}
+.cue .txt b{color:var(--paper);font-weight:600}
+.cue.hit{border-left-color:var(--led-go);background:var(--panel-hi)}
+.cue.hit .tick{color:var(--led-go)}
+.cue.hit .txt{color:var(--paper)}
+
+/* mcq */
+.q{background:var(--panel);border:1px solid #000;border-radius:3px;padding:16px 14px}
+.q .stem{color:var(--paper);font-size:16px;font-weight:600;line-height:1.55;margin-bottom:14px}
+.opt{
+  display:flex;gap:11px;align-items:flex-start;width:100%;text-align:left;
+  padding:12px;border-radius:2px;background:var(--panel-lo);margin-bottom:6px;
+  box-shadow:inset 0 0 0 1px #000;line-height:1.55;font-size:14.5px;
+}
+.opt .k{font-family:var(--mono);font-size:12px;color:var(--silk-dim);flex:0 0 auto;padding-top:2px}
+.opt.right{background:rgba(53,196,106,.14);box-shadow:inset 0 0 0 1px var(--led-go);color:var(--paper)}
+.opt.right .k{color:var(--led-go)}
+.opt.wrong{background:rgba(226,72,61,.13);box-shadow:inset 0 0 0 1px var(--led-clip);color:var(--paper)}
+.opt.wrong .k{color:var(--led-clip)}
+.opt[disabled]{cursor:default}
+.why{
+  margin-top:12px;padding:11px 12px;background:var(--panel-lo);border-left:2px solid var(--silk-dim);
+  font-size:13px;line-height:1.65;color:var(--silk);border-radius:0 2px 2px 0;
+}
+.why .verdict{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:5px}
+.why.ok .verdict{color:var(--led-go)} .why.ok{border-left-color:var(--led-go)}
+.why.ng .verdict{color:var(--led-clip)} .why.ng{border-left-color:var(--led-clip)}
+
+.done{text-align:center;padding:36px 6px}
+.done .n{font-family:var(--mono);font-size:64px;color:var(--led-go);line-height:1;font-variant-numeric:tabular-nums}
+.done .msg{margin:14px 0 4px;color:var(--paper);font-size:16px}
+.done ul{text-align:left;margin:20px 0 0;padding:0;list-style:none}
+.done li{
+  padding:9px 11px;background:var(--panel);border-left:2px solid var(--led-clip);
+  margin-bottom:5px;font-size:13px;line-height:1.55;border-radius:0 2px 2px 0;
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="unit">Dante L1 · 欠け回収</span>
+    <span class="sync silk" id="sync"><i></i><span id="syncLbl">Local</span></span>
+  </header>
+  <main id="app"></main>
+</div>
+
+<script id="corpus" type="application/json">{"sections":[{"id":"audio","no":1,"name":"デジタル音声"},{"id":"video","no":2,"name":"デジタル映像 / Dante AV"},{"id":"network","no":3,"name":"ネットワーク"},{"id":"platform","no":4,"name":"Dante プラットフォーム"}],"questions":[{"id":"audio-q1","sec":"audio","q":"1","opts":[{"k":"A","t":"ネットワーク帯域"},{"k":"B","t":"時間方向の解像度"},{"k":"C","t":"音量の解像度"},{"k":"D","t":"ノイズフロア"}],"a":"B","why":"時間方向の解像度。ナイキストでレートの半分まで記録(48k→24kHz)。音量方向はビット深度。 (記録できる最高周波数)"},{"id":"audio-q2","sec":"audio","q":"2","opts":[{"k":"A","t":"機器名"},{"k":"B","t":"ビット深度"},{"k":"C","t":"レイテンシ設定"},{"k":"D","t":"サンプルレート"}],"a":"D","why":"サンプルレートは一致必須。ビット深度は違っても可。"},{"id":"audio-q3","sec":"audio","q":"3","opts":[{"k":"A","t":"できない"},{"k":"B","t":"できる。Dante が自動変換"},{"k":"C","t":"32bit機同士のみ"},{"k":"D","t":"専用ハードが必要"}],"a":"B","why":"ユニキャストは自動でネゴ(例:32bit↔24bit→24bit)。マルチキャストのみ送信側に合わせる必要あり。 (切り捨て/ビット追加)"},{"id":"audio-q4","sec":"audio","q":"4","opts":[{"k":"A","t":"非圧縮・ビットパーフェクト"},{"k":"B","t":"圧縮(非可逆)"},{"k":"C","t":"圧縮(可逆)"},{"k":"D","t":"MP3 化"}],"a":"A","why":"非圧縮 PCM、ビットパーフェクト。 (PCM)"},{"id":"audio-q5","sec":"audio","q":"5","opts":[{"k":"A","t":"約512ch / ch数は半減"},{"k":"B","t":"約128ch / 変化なし"},{"k":"C","t":"約512ch / ch数は倍増"},{"k":"D","t":"約1024ch / 半減"}],"a":"A","why":"約512ch。サンプルレート2倍=帯域2倍=ch数は半減。"},{"id":"audio-q6","sec":"audio","q":"6","opts":[{"k":"A","t":"サブスクリプション"},{"k":"B","t":"ストリーム"},{"k":"C","t":"コネクション"},{"k":"D","t":"リンク"}],"a":"A","why":"サブスクリプション。受信(Rx)が送信(Tx)を購読する。 (購読)"},{"id":"audio-q7","sec":"audio","q":"7","opts":[{"k":"A","t":"音声用と映像用で2台"},{"k":"B","t":"レートごとに1台"},{"k":"C","t":"機器ごとに1台"},{"k":"D","t":"全体で1台"}],"a":"D","why":"1 Leader が全機器を同期。レート/フレームレートが混在しても1台。"},{"id":"audio-q8","sec":"audio","q":"8","opts":[{"k":"A","t":"振幅(音量)の解像度=ダイナミックレンジ"},{"k":"B","t":"レイテンシ"},{"k":"C","t":"ネットワークの最小パケットサイズ"},{"k":"D","t":"記録できる最高周波数"}],"a":"A","why":"振幅の解像度=ダイナミックレンジ(目安1bit≈6dB)。「パケットサイズ/jumbo frame」「最高周波数」はひっかけ。"},{"id":"audio-q9","sec":"audio","q":"9","opts":[{"k":"A","t":"ビット深度"},{"k":"B","t":"サンプルレート"},{"k":"C","t":"パケットサイズ"},{"k":"D","t":"チャンネル数"}],"a":"B","why":"サンプルレート。ビット深度ではない(頻出ひっかけ)。20kHzを録るには40kHz以上。"},{"id":"audio-q10","sec":"audio","q":"10","opts":[{"k":"A","t":"44.1k〜192k"},{"k":"B","t":"192k 以上のみ"},{"k":"C","t":"8k〜48k のみ"},{"k":"D","t":"48k と 96k だけ"}],"a":"A","why":"44.1k〜192k の主要レート。標準は48k。 (44.1/48/88.2/96/176.4/192)"},{"id":"audio-q11","sec":"audio","q":"11","opts":[{"k":"A","t":"24bit のみ"},{"k":"B","t":"16/24/32bit、プロは24・32"},{"k":"C","t":"32/64bit、プロは64"},{"k":"D","t":"8/16bit、プロは8"}],"a":"B","why":"Dante は 16/24/32bit。プロ用途は主に24・32bit。"},{"id":"audio-q12","sec":"audio","q":"12","opts":[{"k":"A","t":"16bit機同士のみ可"},{"k":"B","t":"ビット深度が同じなら可"},{"k":"C","t":"素のインターフェースは不可。Via 等のSRCを挟めば可"},{"k":"D","t":"できる(常に自動でレート変換)"}],"a":"C","why":"Dante はIFレベルでSRCしないので異レートは原則不可。SRC内蔵(Via等)があれば橋渡し可。"},{"id":"audio-q13","sec":"audio","q":"13","opts":[{"k":"A","t":"機器名が自動で変わる"},{"k":"B","t":"レイテンシが2倍になる"},{"k":"C","t":"帯域が約2倍"},{"k":"D","t":"ケーブル長の上限が半分になる"}],"a":"C","why":"帯域は約2倍=使えるch数は半減。B/C/D は全部ひっかけ。 (ch数は半減)"},{"id":"audio-q14","sec":"audio","q":"14","opts":[{"k":"A","t":"他社ネットワーク音声と相互接続するための標準規格"},{"k":"B","t":"ケーブル規格"},{"k":"C","t":"クロック同期方式"},{"k":"D","t":"Dante 専用の圧縮コーデック"}],"a":"A","why":"異なるAoIP同士を相互接続する標準。Dante対応機の Device View に AES67 Config タブ。"},{"id":"audio-q15","sec":"audio","q":"15","opts":[{"k":"A","t":"16bit=144dB / 24bit=96dB / 32bit=48dB"},{"k":"B","t":"16bit=48dB / 24bit=96dB / 32bit=120dB"},{"k":"C","t":"16bit=96dB / 24bit=144dB / 32bit=196dB"},{"k":"D","t":"16bit=72dB / 24bit=108dB / 32bit=160dB"}],"a":"C","why":"16bit=65,536段=96dB(CD)/ 24bit=144dB(プロ)/ 32bit=196dB。目安1bit≈6dB。Dante は全対応。"},{"id":"audio-q16","sec":"audio","q":"16","opts":[{"k":"A","t":"dither で下位ビットを落とす(音質は保たれる)"},{"k":"B","t":"SRC でサンプルレートを変換する(音質劣化)"},{"k":"C","t":"PTP でクロックを補正する(遅延が増える)"},{"k":"D","t":"dither は使えず必ず音質が大きく劣化する"}],"a":"A","why":"dither=下位ビットを落として収める手法。音質は良好に保たれる。SRC はレート変換用で別物。"},{"id":"audio-q17","sec":"audio","q":"17","opts":[{"k":"A","t":"NTP。基準は master clock と呼ぶ"},{"k":"B","t":"PTP。基準は grandmaster clock と呼ぶ"},{"k":"C","t":"DHCP。基準は root clock と呼ぶ"},{"k":"D","t":"RTP。基準は primary clock と呼ぶ"}],"a":"B","why":"PTP(Precision Time Protocol / IEEE 1588)。1台が基準=grandmaster(Leader)になり自動選出、残りが追従。"},{"id":"video-q1","sec":"video","q":"1","opts":[{"k":"A","t":"1つのストリームに合成"},{"k":"B","t":"音声のみ伝送"},{"k":"C","t":"別エッセンス(分離)で伝送"},{"k":"D","t":"圧縮して合成"}],"a":"C","why":"別エッセンス。だから Dante AV 機器の音声だけを Dante 音声機器へ送れる。"},{"id":"video-q2","sec":"video","q":"2","opts":[{"k":"A","t":"JPEG2000"},{"k":"B","t":"Colibri"},{"k":"C","t":"H.265"},{"k":"D","t":"H.264"}],"a":"B","why":"Colibri。USB/シリアル制御もフル対応。(旧版表記の JPEG2000 は引っかけ) (視覚的ロスレス・超低遅延)"},{"id":"video-q3","sec":"video","q":"3","opts":[{"k":"A","t":"H.264/H.265・低帯域(会議室など)向き"},{"k":"B","t":"非圧縮・スタジオ向き"},{"k":"C","t":"JPEG2000・放送向き"},{"k":"D","t":"Colibri・低遅延重視"}],"a":"A","why":"H.264/H.265。遅延より帯域を優先する予算重視の現場・会議室向け。"},{"id":"video-q4","sec":"video","q":"4","opts":[{"k":"A","t":"1対多のマルチキャスト配信"},{"k":"B","t":"録画専用"},{"k":"C","t":"1対1の低遅延"},{"k":"D","t":"アナログ変換"}],"a":"A","why":"1対多のマルチキャスト配信に好適。"},{"id":"video-q5","sec":"video","q":"5","opts":[{"k":"A","t":"3つ全部"},{"k":"B","t":"0(妥協できない)"},{"k":"C","t":"1つだけ"},{"k":"D","t":"2つまで"}],"a":"D","why":"3つのうち2つまで。コーデックは常に妥協。"},{"id":"video-q6","sec":"video","q":"6","opts":[{"k":"A","t":"帯域小・遅延大"},{"k":"B","t":"帯域大・遅延小"},{"k":"C","t":"帯域大・遅延大"},{"k":"D","t":"帯域小・遅延小"}],"a":"B","why":"全フレームを丸ごと=帯域大だが遅延は小。インター(I+P/B)は帯域小・遅延大。"},{"id":"video-q7","sec":"video","q":"7","opts":[{"k":"A","t":"i=奇偶交互で帯域節約 / p=一括描画で滑らか"},{"k":"B","t":"p のほうが帯域を節約"},{"k":"C","t":"i=一括描画 / p=奇偶交互"},{"k":"D","t":"どちらも同じ"}],"a":"A","why":"インターレースは奇偶ラインを交互に走査して帯域節約。プログレッシブは1フレームを一括描画で滑らか。"},{"id":"video-q8","sec":"video","q":"8","opts":[{"k":"A","t":"8 / 10 / 12bit"},{"k":"B","t":"16:9 / 4:3"},{"k":"C","t":"4:4:4 / 4:2:2 / 4:2:0"},{"k":"D","t":"24 / 30 / 60"}],"a":"C","why":"4:4:4 / 4:2:2 / 4:2:0(色情報を画素間でどれだけ共有するか)。16:9 はアスペクト比、8〜12bit はビット深度。"},{"id":"video-q9","sec":"video","q":"9","opts":[{"k":"A","t":"物理スイッチ"},{"k":"B","t":"クロック発生器"},{"k":"C","t":"PC を Dante AV 機器化するソフト"},{"k":"D","t":"ケーブル規格"}],"a":"C","why":"PC を Dante AV 機器に変えるソフトウェア。追加ハード無しで映像のキャプチャ/送受信。 (映像の送受信)"},{"id":"video-q10","sec":"video","q":"10","opts":[{"k":"A","t":"通常 ~20フレームごと"},{"k":"B","t":"60秒ごと"},{"k":"C","t":"2フレームごと"},{"k":"D","t":"映像開始時の1回だけ"}],"a":"A","why":"標準は約20フレームごと(設定で可変)。高頻度=切替/シーク応答↑、低頻度=帯域↓。 (エンコーダ設定で可変)"},{"id":"video-q11","sec":"video","q":"11","opts":[{"k":"A","t":"8bit機のみ変換"},{"k":"B","t":"する(常に自動)"},{"k":"C","t":"EDID が動的にレートを変える"},{"k":"D","t":"しない。ソース/受信設定を正しいフォーマットに合わせる"}],"a":"D","why":"レシーバは自動変換しない。EDID は互換を交渉するがレートは動的に変えない。"},{"id":"video-q12","sec":"video","q":"12","opts":[{"k":"A","t":"必ず 1080p になる"},{"k":"B","t":"全映像フローが無効になる"},{"k":"C","t":"EDID ネゴをバイパスし、相手の能力に関係なく指定フォーマットを送る"},{"k":"D","t":"カメラのファームが更新される"}],"a":"C","why":"手動設定は EDID 交渉を飛ばす。上級用途で有効だがミスマッチ注意。"},{"id":"video-q13","sec":"video","q":"13","opts":[{"k":"A","t":"ファイルサイズが減る"},{"k":"B","t":"色精度・グラデーションが向上"},{"k":"C","t":"フレームレートが上がる"},{"k":"D","t":"解像度が上がる"}],"a":"B","why":"増えるのは色/階調。解像度・フレームレート・容量ではない。 (バンディング低減)"},{"id":"video-q14","sec":"video","q":"14","opts":[{"k":"A","t":"約1677万色"},{"k":"B","t":"約10.7億色"},{"k":"C","t":"約256色"},{"k":"D","t":"65536色"}],"a":"B","why":"各色1024階調 → 1024×1024×1024 = 約10.7億色。8bit は各色256階調=約1677万色。 (>10億)"},{"id":"video-q15","sec":"video","q":"15","opts":[{"k":"A","t":"HDMI ケーブル長の制限"},{"k":"B","t":"レイテンシ/ジッタの管理"},{"k":"C","t":"帯域不足・輻輳"},{"k":"D","t":"IPアドレスの競合"}],"a":"A","why":"ケーブル長は point-to-point(直結)の話で IP 伝送では課題でない。他3つは課題。"},{"id":"video-q16","sec":"video","q":"16","opts":[{"k":"A","t":"音声と映像を1本で運ぶ"},{"k":"B","t":"アナログ音声をネイティブに扱う"},{"k":"C","t":"EDID/HDCP/CEC に対応し最大8K"},{"k":"D","t":"デジタル専用(アナログ系では使わない)"}],"a":"B","why":"HDMI はデジタル専用でアナログ音声は非対応。音声+映像/EDID/HDCP/CEC/8K は全て正しい。"},{"id":"video-q17","sec":"video","q":"17","opts":[{"k":"A","t":"映画館のリフレッシュレートに合わせるため"},{"k":"B","t":"各地域の電源周波数に同期"},{"k":"C","t":"ファイルサイズ削減のため"},{"k":"D","t":"画面解像度の違いに合わせるため"}],"a":"B","why":"電源周波数に同期。NTSC=29.97/59.94fps、PAL/SECAM=25/50fps。 (北米60Hz/欧州50Hz)"},{"id":"video-q18","sec":"video","q":"18","opts":[{"k":"A","t":"ディスプレイ技術は遅延を足さない"},{"k":"B","t":"各段(符号化・伝送・復号・表示)で遅延が積み上がる"},{"k":"C","t":"遅延はデジタルにのみ存在しアナログには無い"},{"k":"D","t":"解像度を上げれば遅延は必ず下がる"}],"a":"B","why":"映像遅延=撮影→符号化→伝送→復号→表示の合計で、表示(ディスプレイ)も遅延を足す。遅延はアナログにも存在する。"},{"id":"network-q1","sec":"network","q":"1","opts":[{"k":"A","t":"機器の設置場所を示す"},{"k":"B","t":"L3・変更できる論理アドレス"},{"k":"C","t":"L2・変わらない物理(ハード)アドレス"},{"k":"D","t":"DHCP で毎回変わる"}],"a":"C","why":"MAC=L2・物理・固定(機器の識別)。IP=L3・論理・可変(位置)。"},{"id":"network-q2","sec":"network","q":"2","opts":[{"k":"A","t":"リング"},{"k":"B","t":"デイジーチェーン"},{"k":"C","t":"メッシュ"},{"k":"D","t":"スター"}],"a":"D","why":"スター。各機器が独立し、1台落ちても他は無事。デイジーチェーンは下流全滅・冗長不可。 (スイッチ集約)"},{"id":"network-q3","sec":"network","q":"3","opts":[{"k":"A","t":"関係ない"},{"k":"B","t":"100Mbps時のみ無効"},{"k":"C","t":"無効化。ポートが眠り音切れの原因"},{"k":"D","t":"有効化。省電力で有利"}],"a":"C","why":"無効化。常時一定で流す Dante では起きる遅れがドロップアウトになる。"},{"id":"network-q4","sec":"network","q":"4","opts":[{"k":"A","t":"全部 WiFi で可"},{"k":"B","t":"音声のみ可"},{"k":"C","t":"一切不可"},{"k":"D","t":"制御(Control)は可、音声・映像は不可"}],"a":"D","why":"Dante Control は WiFi 可。メディア(音声/映像)は有線必須。 (有線必須)"},{"id":"network-q5","sec":"network","q":"5","opts":[{"k":"A","t":"両方ユニキャスト"},{"k":"B","t":"両方ブロードキャスト"},{"k":"C","t":"req=ユニキャスト / res=ブロードキャスト"},{"k":"D","t":"req=ブロードキャスト / res=ユニキャスト、IP↔MAC を対応"}],"a":"D","why":"request はブロードキャスト、response はユニキャスト。IP↔MAC を対応づけ ARP テーブルにキャッシュ。"},{"id":"network-q6","sec":"network","q":"6","opts":[{"k":"A","t":"10Gbps必須"},{"k":"B","t":"10Mbps"},{"k":"C","t":"1Gbps(ギガビット)以上"},{"k":"D","t":"100Mbps"}],"a":"C","why":"1Gbps 以上を使う。"},{"id":"network-q7","sec":"network","q":"7","opts":[{"k":"A","t":"必須"},{"k":"B","t":"不要"},{"k":"C","t":"非管理が必須"},{"k":"D","t":"動作しない"}],"a":"B","why":"単一スイッチの Dante 専用網なら managed は不要。QoS/VLAN/IGMP 等が要る規模(L2)で managed が必要。 (単一スイッチなら非管理でも可)"},{"id":"network-q8","sec":"network","q":"8","opts":[{"k":"A","t":"netstat(Win)・arp(Mac)で IP/MAC、traceroute で疎通"},{"k":"B","t":"traceroute(Win)・netstat(Mac)で IP/MAC、ping で疎通"},{"k":"C","t":"ipconfig /all(Win)・ifconfig(Mac)で IP/MAC、ping で疎通"},{"k":"D","t":"arp -a(Win)・dig(Mac)で IP/MAC、nslookup で疎通"}],"a":"C","why":"ipconfig /all(Windows)/ ifconfig(Mac)で構成表示、ping で基本疎通テスト。"},{"id":"network-q9","sec":"network","q":"9","opts":[{"k":"A","t":"冗長専用"},{"k":"B","t":"電源ポート"},{"k":"C","t":"2つ目の Dante 一次ポート"},{"k":"D","t":"機器固有の制御ポート"}],"a":"D","why":"機器の制御ポートで Dante 非依存。ミキサーや DSP の追加機能用。Primary と統合される場合もある。 (Dante とは無関係。Primary と統合される機種も)"},{"id":"network-q10","sec":"network","q":"10","opts":[{"k":"A","t":"短い方を採用 / 約1ms増"},{"k":"B","t":"エラーで接続不可"},{"k":"C","t":"長い方を採用 / 約20〜40μs増"},{"k":"D","t":"平均を採用 / 増加なし"}],"a":"C","why":"TX/RX で交渉し長い方を採用。スイッチ1ホップごとに約20〜40μs 増える。"},{"id":"network-q11","sec":"network","q":"11","opts":[{"k":"A","t":"同じもの"},{"k":"B","t":"ハブ=全ポートに撒く(旧式) / スイッチ=宛先ポートだけに送る"},{"k":"C","t":"ハブ=宛先だけ送る / スイッチ=全ポートに撒く"},{"k":"D","t":"ハブのほうが高速で推奨"}],"a":"B","why":"ハブは入力を全ポートに複製(旧式)。スイッチは宛先ポートだけに送る=Dante向き。 (推奨)"},{"id":"network-q12","sec":"network","q":"12","opts":[{"k":"A","t":"Physical / Network / Transport / App"},{"k":"B","t":"App / Transport / Network / DataLink / Physical"},{"k":"C","t":"App / Transport / IP / Frame / Cable"},{"k":"D","t":"App / Session / Network / MAC / Physical"}],"a":"B","why":"App / Transport / Network / DataLink / Physical。OSI上位3層(App/Presentation/Session)を App に統合した実用モデル。"},{"id":"network-q13","sec":"network","q":"13","opts":[{"k":"A","t":"同軸ケーブルが標準"},{"k":"B","t":"素の CAT5 で 1Gbps・100m"},{"k":"C","t":"CAT5e は 100m 不可"},{"k":"D","t":"CAT5e 以上で 1Gbps・最大100m"}],"a":"D","why":"CAT5e 以上=1G・最大100m。素の CAT5 は 100Mbps なので 5e 以上が必須。 (素の CAT5 は 100Mbps)"},{"id":"network-q14","sec":"network","q":"14","opts":[{"k":"A","t":"長距離・高帯域。安価品でも約300m〜"},{"k":"B","t":"安いから・最大10m"},{"k":"C","t":"Dante には必須"},{"k":"D","t":"PoE 供給のため"}],"a":"A","why":"長距離・高帯域が理由。安価な製品でも約300m から。"},{"id":"network-q15","sec":"network","q":"15","opts":[{"k":"A","t":"同じもの"},{"k":"B","t":"フレーム=L3(IP)/ パケット=L2(MAC)"},{"k":"C","t":"フレームはルータ間で使う"},{"k":"D","t":"フレーム=L2(MAC・同一セグメント・L3を越えない)/ パケット=L3"}],"a":"D","why":"L2フレーム(MAC・ローカル)/ L3パケット(IP・サブネット間)。両方こなすのがマルチレイヤースイッチ。 (IP・サブネット間)"},{"id":"network-q16","sec":"network","q":"16","opts":[{"k":"A","t":"レイテンシが必ずゼロになる"},{"k":"B","t":"フレーム送出間隔が短くジッタが減る"},{"k":"C","t":"PoE が増える"},{"k":"D","t":"ケーブルが短くて済む"}],"a":"B","why":"ギガはフレームが約10倍頻繁→送出待ち短縮→ジッタ低減。特にクロックリーダーで有効(100M でも AVIO 等の低帯域機はOK)。 (クロックリーダーで恩恵大)"},{"id":"network-q17","sec":"network","q":"17","opts":[{"k":"A","t":"af=30W / at(PoE+)=60W / bt Type3=15.4W / bt Type4=100W"},{"k":"B","t":"af=15.4W / at(PoE+)=30W / bt Type3=60W / bt Type4=100W"},{"k":"C","t":"af=15.4W / at(PoE+)=15.4W / bt Type3=30W / bt Type4=60W"},{"k":"D","t":"af=60W / at(PoE+)=100W / bt Type3=30W / bt Type4=15.4W"}],"a":"B","why":"802.3af=15.4W、at(PoE+)=30W、bt Type3=60W(UPoE/PoE++)、bt Type4=最大100W。"},{"id":"network-q18","sec":"network","q":"18","opts":[{"k":"A","t":"100W ちょうど"},{"k":"B","t":"57W"},{"k":"C","t":"約45W"},{"k":"D","t":"68.4W 以上"}],"a":"D","why":"合計57W、+20%(11.4W)=68.4W 以上。バジェットは全ポート同時最大供給とは限らないので余裕を見る。"},{"id":"network-q19","sec":"network","q":"19","opts":[{"k":"A","t":"XLR外殻に RJ45 を収めた堅牢コネクタ"},{"k":"B","t":"PoE 専用端子"},{"k":"C","t":"RJ45 より高速"},{"k":"D","t":"光ファイバー端子"}],"a":"A","why":"XLR外殻+RJ45 で堅牢(巡業向け)。帯域・性能は素の RJ45 と同じ、差は堅牢性だけ。 (帯域は RJ45 と同じ)"},{"id":"network-q20","sec":"network","q":"20","opts":[{"k":"A","t":"SFP=10G / SFP+=1G / SFP28=40G / QSFP=25G / QSFP28=100G"},{"k":"B","t":"SFP=1G / SFP+=25G / SFP28=10G / QSFP=100G / QSFP28=40G"},{"k":"C","t":"SFP=1G / SFP+=10G / SFP28=40G / QSFP=25G / QSFP28=100G"},{"k":"D","t":"SFP=1G / SFP+=10G / SFP28=25G / QSFP=40G / QSFP28=100G"}],"a":"D","why":"SFP 1G / SFP+ 10G / SFP28 25G / QSFP 40G / QSFP28 100G。"},{"id":"network-q21","sec":"network","q":"21","opts":[{"k":"A","t":"SR=300〜550m / LR=10km / ER=40km / ZR=80km+"},{"k":"B","t":"SR=300〜550m / LR=40km / ER=10km / ZR=80km+"},{"k":"C","t":"SR=10km / LR=300〜550m / ER=80km+ / ZR=40km"},{"k":"D","t":"SR=40km / LR=80km+ / ER=300〜550m / ZR=10km"}],"a":"A","why":"SR マルチモード300〜550m、LR 10km、ER 40km、ZR 80km 以上(長距離は単一モード)。"},{"id":"network-q22","sec":"network","q":"22","opts":[{"k":"A","t":"192.168.x.x・越境可"},{"k":"B","t":"自動では付かない"},{"k":"C","t":"10.0.0.x・グローバル可"},{"k":"D","t":"169.254.x.x(マスク 255.255.0.0)・LAN外には出られない"}],"a":"D","why":"Link Local(APIPA)=169.254.x.x。真にローカルで LAN 外不可。複数サブネットはルータ必須。"},{"id":"network-q23","sec":"network","q":"23","opts":[{"k":"A","t":"何も起きない"},{"k":"B","t":"機器が初期化される"},{"k":"C","t":"購読が永久に消える"},{"k":"D","t":"IP を取り直すため音が一瞬切れ、その後復帰する"}],"a":"D","why":"Link Local→DHCP へ切替で IP が変わり一瞬中断→自動復帰。突発ドロップの切り分けで要注意。"},{"id":"network-q24","sec":"network","q":"24","opts":[{"k":"A","t":"DNS サーバー"},{"k":"B","t":"宛先機器の MAC/IP"},{"k":"C","t":"何も載らない"},{"k":"D","t":"ゲートウェイの IP/MAC"}],"a":"D","why":"サブネット外宛はゲートウェイへ送るため、ARP表にはゲートウェイが載る(宛先は載らない)。 (宛先そのものは載らない)"},{"id":"network-q25","sec":"network","q":"25","opts":[{"k":"A","t":"両ポートを同じスイッチに挿す"},{"k":"B","t":"1ポート機でも選べる"},{"k":"C","t":"両ポート+内部Dante接続が内部スイッチで繋がる。スイッチには片方だけ挿す"},{"k":"D","t":"各ポートを別網に挿す(=冗長)"}],"a":"C","why":"既定のスイッチドは内部スイッチで連結。同じスイッチに両方挿さない。各ポートを別網にするのが冗長モード。1ポート機は常に Primary。 (空きはデイジー用)"},{"id":"network-q26","sec":"network","q":"26","opts":[{"k":"A","t":"32bit。前半がOUI、後半がデバイスID"},{"k":"B","t":"64bit。前半がデバイスID、後半がOUI"},{"k":"C","t":"48bit。前半24bitがデバイスID、後半24bitがOUI"},{"k":"D","t":"48bit。前半24bitがOUI、後半24bitがデバイスID"}],"a":"D","why":"48bit=6バイト。前半24bit=OUI(ベンダーコード)、後半24bit=デバイスID。約281兆通り、NICごとに別MAC。"},{"id":"network-q27","sec":"network","q":"27","opts":[{"k":"A","t":"デュアル電源で片方故障時も他方が継続(+UPS)"},{"k":"B","t":"単一電源のみで冗長は不要(復旧は速い)"},{"k":"C","t":"PoE バジェットを増やせば電源冗長になる"},{"k":"D","t":"EEE を有効化すれば電源は二重化される"}],"a":"A","why":"デュアル電源=片方故障で他方が継続。別回路・UPS/発電機でさらに保護。単一電源は故障で停止リスク。"},{"id":"network-q28","sec":"network","q":"28","opts":[{"k":"A","t":"緑(時間内に届いている)"},{"k":"B","t":"灰(チャンネル未受信)"},{"k":"C","t":"赤(設定値を超過している)"},{"k":"D","t":"橙(設定値ぎりぎり)"}],"a":"C","why":"灰=受信なし / 緑=時間内 / 橙=設定値ギリギリ / 赤=設定値超過。赤が超過。"},{"id":"network-q29","sec":"network","q":"29","opts":[{"k":"A","t":"制御系と Dante(メディア)系を論理的に分離しているため"},{"k":"B","t":"冗長 Dante ポートが有効になっているため"},{"k":"C","t":"そのポートで PoE を使っているため"},{"k":"D","t":"静的IPと動的IPを同時に使っているため"}],"a":"A","why":"一部の Dante AV 機器は制御とメディアを VLAN/二重論理アドレスで分離し、1ポートで両方を運ぶ(トラフィック管理・セキュリティ目的)。冗長やPoEとは無関係。"},{"id":"platform-q1","sec":"platform","q":"1","opts":[{"k":"A","t":"ただの音声伝送プロトコル"},{"k":"B","t":"MADI の置き換えケーブル"},{"k":"C","t":"圧縮方式の名前"},{"k":"D","t":"ハード+ファーム+ソフトを含む完結した AV-over-IP ソリューション"}],"a":"D","why":"伝送方式ではなく、一式のソリューション。"},{"id":"platform-q2","sec":"platform","q":"2","opts":[{"k":"A","t":"接続確立の処理中"},{"k":"B","t":"購読が成功している"},{"k":"C","t":"問題あり"},{"k":"D","t":"接続可能"}],"a":"B","why":"購読(サブスクリプション)成功。"},{"id":"platform-q3","sec":"platform","q":"3","opts":[{"k":"A","t":"何も起きない"},{"k":"B","t":"機器が再起動する"},{"k":"C","t":"自動で付け替わる"},{"k":"D","t":"購読が外れる"}],"a":"D","why":"改名すると購読が失われる。だから命名を先に確定する。 (失われる)"},{"id":"platform-q4","sec":"platform","q":"4","opts":[{"k":"A","t":"購読が消える"},{"k":"B","t":"音声が止まる"},{"k":"C","t":"何も起きない"},{"k":"D","t":"機器がリセット"}],"a":"C","why":"Controller は設定/結線用。網の動作に常駐は不要。 (Controller は常駐不要)"},{"id":"platform-q5","sec":"platform","q":"5","opts":[{"k":"A","t":"クロックを供給"},{"k":"B","t":"PoE 供給専用"},{"k":"C","t":"アナログ/USB/AES 等を Dante 化する変換アダプタ"},{"k":"D","t":"帯域を増やす"}],"a":"C","why":"非対応機器を Dante 網に橋渡しする小型変換アダプタ。"},{"id":"platform-q6","sec":"platform","q":"6","opts":[{"k":"A","t":"高ch数 と 低レイテンシ"},{"k":"B","t":"録音 と 再生"},{"k":"C","t":"アプリ間ルーティング と サンプルレート変換"},{"k":"D","t":"冗長 と クロック"}],"a":"C","why":"Via は PC 内アプリ同士のルーティング+サンプルレート変換。なお Via と DVS は同一 PC で同時起動不可。"},{"id":"platform-q7","sec":"platform","q":"7","opts":[{"k":"A","t":"手動保存ファイル"},{"k":"B","t":"Dante 機器そのものの中"},{"k":"C","t":"Controller のローカルコピー"},{"k":"D","t":"クロックマスター機のみ"}],"a":"B","why":"各 Dante 機器が自分の設定を保持。電源再投入でも自動復元。"},{"id":"platform-q8","sec":"platform","q":"8","opts":[{"k":"A","t":"既存機器が招待する"},{"k":"B","t":"mDNS で自動発見され Controller に表示"},{"k":"C","t":"手動で IP を入力して招待"},{"k":"D","t":"電源順序で決まる"}],"a":"B","why":"同一サブネットに挿せば mDNS で自動発見。(複数サブネットでは越えない=上位レベルの論点)"},{"id":"platform-q9","sec":"platform","q":"9","opts":[{"k":"A","t":"サンプルレート"},{"k":"B","t":"Primary に正しい NIC が選ばれているか"},{"k":"C","t":"機器の電源"},{"k":"D","t":"ケーブル長"}],"a":"B","why":"Primary ポートに正しいネットワークインターフェース(NIC)が選択されているか。"},{"id":"platform-q10","sec":"platform","q":"10","opts":[{"k":"A","t":"両方ともレート不一致"},{"k":"B","t":"三角!(Unresolved)=ch が見つからない(送信機の改名等)/ 回転矢印=Channel format mismatch"},{"k":"C","t":"三角!=正常 / 回転矢印=接続中"},{"k":"D","t":"どちらも無視してよい"}],"a":"B","why":"三角!=Subscription Unresolved(改名等。元名に戻すと自動復旧)/ 回転矢印=フォーマット不一致(サンプルレート違い)。 (レート不一致)"},{"id":"platform-q11","sec":"platform","q":"11","opts":[{"k":"A","t":"後から送信機のサンプルレートを変えた(例:96k)ため不一致"},{"k":"B","t":"PoE 不足"},{"k":"C","t":"ケーブル長"},{"k":"D","t":"NIC 未選択"}],"a":"A","why":"48kで購読後に Tx を別レートへ変更=不一致。レートを戻せば復旧。購読前に全機を同一レートに。"},{"id":"platform-q12","sec":"platform","q":"12","opts":[{"k":"A","t":"ケーブル種別"},{"k":"B","t":"Dante パケットのビット深度。PCM16/PCM24 から選び、既定&推奨は PCM24"},{"k":"C","t":"クロック精度の設定"},{"k":"D","t":"映像コーデック / 既定 H.264"}],"a":"B","why":"Dante パケットのビット深度(PCM16/PCM24)。既定・推奨は PCM24。Pull-up/down は L1 では none のまま。"},{"id":"platform-q13","sec":"platform","q":"13","opts":[{"k":"A","t":"ダブルクリック / 右クリック"},{"k":"B","t":"メニューから手入力"},{"k":"C","t":"角のシェーディングで Ctrl+クリック=一括購読 / Shift+Ctrl+クリック=一括解除"},{"k":"D","t":"Alt+ドラッグ"}],"a":"C","why":"角にシェーディングが出たら Ctrl+クリックで一括 1対1 購読、Shift+Ctrl+クリックで解除。"},{"id":"platform-q14","sec":"platform","q":"14","opts":[{"k":"A","t":"ログは網に保存されない(稼働中の Controller に送るだけ)。「clock leader 選出」は正常ログ"},{"k":"B","t":"ログは網に保存され後から取得できる"},{"k":"C","t":"全部エラーなので対処必須"},{"k":"D","t":"各機器が記録を保持する"}],"a":"A","why":"ログは網に保存されず稼働中の Controller が拾うだけ。後から起動しても取れない。リーダー選出は正常動作。"},{"id":"platform-q15","sec":"platform","q":"15","opts":[{"k":"A","t":"レート不一致"},{"k":"B","t":"まだ命名されていないだけ"},{"k":"C","t":"購読不可の印"},{"k":"D","t":"故障"}],"a":"B","why":"未命名の ch は番号で表示される。名前を付ければ名前表示に変わる。 (命名すると番号でなく名前で表示)"},{"id":"platform-q16","sec":"platform","q":"16","opts":[{"k":"A","t":"解像度・フレームレートをシステムで統一する"},{"k":"B","t":"Controller を再起動"},{"k":"C","t":"ケーブルを太くする"},{"k":"D","t":"PoE を増やす"}],"a":"A","why":"解像度/レート変更時に受信機・ディスプレイが再同期するため遅い。単一解像度・レートに統一すると切替が速い。 (再同期が減る)"},{"id":"platform-q17","sec":"platform","q":"17","opts":[{"k":"A","t":"上下どちらも送信"},{"k":"B","t":"並びは機種で逆になる"},{"k":"C","t":"上=受信Rx / 左=送信Tx、Tx が Rx を購読"},{"k":"D","t":"上=送信Tx(列)/ 左=受信Rx(行)、Rx が Tx を購読する"}],"a":"D","why":"上(列)=送信Tx、左(行)=受信Rx。交点クリックで受信側が送信chを購読(Rx→Tx)。"},{"id":"platform-q18","sec":"platform","q":"18","opts":[{"k":"A","t":"DVS と Via(ソフト実装)"},{"k":"B","t":"Brooklyn と ProS1(ハード実装)"},{"k":"C","t":"Controller と Updater(管理ソフト)"},{"k":"D","t":"AES67 と DDM(規格・管理)"}],"a":"B","why":"Brooklyn II/3・ProS1 はハードのチップセット。DVS/Via はソフトで PC を Dante 機器化する別カテゴリ。"},{"id":"platform-q19","sec":"platform","q":"19","opts":[{"k":"A","t":"PC を Dante 機器に変えるソフト"},{"k":"B","t":"アプリ間の音声をルーティングする"},{"k":"C","t":"ファームウェアを更新するツール"},{"k":"D","t":"機器をドメイン単位で集中管理する"}],"a":"D","why":"DDM=複数機器をドメイン単位で集中管理・制御・セキュリティ付与。DVS=機器化、Via=アプリ間ルーティングで別物。"},{"id":"platform-q20","sec":"platform","q":"20","opts":[{"k":"A","t":"機器がミュートされている"},{"k":"B","t":"音声が存在し -60dBFS を超えている"},{"k":"C","t":"信号レベルが閾値を下回っている"},{"k":"D","t":"購読がアクティブである"}],"a":"B","why":"緑スピーカー=そのchに音声があり -60dBFS を超えているレベルメータ表示。購読アクティブを示すのは緑チェックで別物。"},{"id":"platform-q21","sec":"platform","q":"21","opts":[{"k":"A","t":"複数の音声信号をストリームするため"},{"k":"B","t":"Web サービスを購読するため"},{"k":"C","t":"機器間で設定を比較し同時に監視するため"},{"k":"D","t":"1画面に全機器をまとめて表示するため"}],"a":"C","why":"Device View は1画面に1機器なので、設定の見比べ・複数監視には複数ウィンドウを開く。ストリームや購読の機能ではない。"},{"id":"platform-q22","sec":"platform","q":"22","opts":[{"k":"A","t":"PC を Dante 機器に変える"},{"k":"B","t":"ファームウェアを一括更新する"},{"k":"C","t":"音声のサンプルレートを変換する"},{"k":"D","t":"サードパーティ機器・アプリを統合する"}],"a":"D","why":"Managed API=外部システムやサードパーティの機器・アプリを Dante 網に統合・連携させるための API。"}],"recall":[{"id":"n00","title":"00 Dante とは(全体像)","lead":"アナログのケーブル束を、1本の LAN ケーブル + ソフト設定に置き換える技術。「音声を、普通のパソコンのネットワークに流す」と思えばいい。","cues":["一言で=**「太いケーブル束 → LAN 1本 + ソフト」**。利点は1本で多ch・ソフトで結線・差し替え不要","Dante は**プラットフォーム**(伝送方式ではない)。チップ+ファーム+ソフト+管理の一式","対抗概念=アナログスネーク(太い多芯)/ point-to-point(1対1直結)/ 他社の AVoIP。設定の中心は **Dante Controller**"],"sec":"platform"},{"id":"n01","title":"01 デジタル音声(と映像)基礎","lead":"アナログの波を、一定間隔で写真を撮るように数値化する。撮る「回数」と、1枚をどれだけ「細かく」測るか——この2軸がすべての土台。","cues":["**サンプルレート=横軸(時間/周波数) / ビット深度=縦軸(振幅/ダイナミックレンジ)**。写真の「シャッター回数 vs 階調」で区別","ナイキストの2倍は**レート**の話(ビット深度ではない)。録りたい最高周波数×2","**レートは一致必須(違うと無音)/ ビット深度は違ってOK**。レート橋渡しは **SRC(Via等)**","Dante 音声=**非圧縮 PCM(ビットパーフェクト)**。48k→96k で**帯域2倍・ch半減**。1Gbpsで約512ch(48k/24b)"],"sec":"audio"},{"id":"n02","title":"AV デジタル映像 / Dante AV","lead":"映像も音声とまったく同じ枠組み。難しく見えるが、YouTube・ゲーム・TV で体感済みのものに名前がついただけ。映像は**独立採点**で具体facts(キーフレーム・EDID挙動・色深度・放送の歴史)まで問われるので捨てない。","cues":["Dante AV = **音声/映像を別エッセンス**。運ぶのは **映像+音声+制御データ**","クロックは**1 Leader が全機器を同期**(レート混在でもOK)","**キーフレーム≒20フレーム / 自動レート変換なし / 手動設定=EDIDバイパス**","遅延:**Ultra サブフレーム < AV-A 1フレーム < AV-H 数フレーム**。リップシンクは音声を映像処理ぶんバッファして同時出力","**レート優先>解像度**(レート非対応=映像出ない、解像度はダウンスケール可)。HDCP=**Ultra/AV-A・最大32機器・Ultra素通し**、音声は無関係に通る","ビット深度↑=**色・階調**(解像度でない)。10bit=**約10億色**","HDMI=**音声+映像 / EDID / HDCP / CEC / 8K**。VoIP課題に**HDMIケーブル長は入らない**","TVのフレームレート差=**電源周波数**(60/50Hz)","**リフレッシュレート(Hz・画面性能)≠ フレームレート(FPS・コンテンツ)**。解像度:720p=会議 / 1080p=pro AV標準 / 4K=UHD"],"sec":"video"},{"id":"n03","title":"02 Dante 機器の種類","lead":"機器が Dante 対応になる道は2つ:メーカーが製品に**最初から組み込む**か、後から**アダプタ/ソフトで足す**か。","cues":["**AVIO**=非対応機器を Dante 網に橋渡しする変換アダプタ","**Via ならでは**(DVS に無い)= アプリ間ルーティング + サンプルレート変換","**DVS vs Via**:DVS=多ch/高レート/低遅延でシンプル / Via=アプリ間+SRC。両方入れても**同時使用は片方のみ**","ch数(48k)小さい順:**ProS1 4×4 → Brooklyn3 64×64 → DEP 128×128 → IP Core 512×512**"],"sec":"platform"},{"id":"n04","title":"03 ネットワーク基礎(L1の山場)","lead":"Dante は特別な配線ではなく**普通の LAN**を使う。だから最低限のネットワークの仕組みが、そのまま L1 の山場になる。怖がらず、家の住所の比喩で押さえる。","cues":["MAC=製造番号 / IP=変わりうる住所","音切れ初手 = **①EEE有効 ②レート不一致 ③ギガ未満**","デイジーチェーンは**冗長不可**・1台落ちで下流全滅","ハブ=全ポートに撒く(旧式) / **スイッチ=宛先ポートだけに送る(推奨)**"],"sec":"network"},{"id":"n05","title":"NW2 ネットワーク詳細(ポート / WiFi / ARP)","lead":"3rd Edition で増えた IT 寄りの基礎。音声側の得点源。","cues":["WiFi は**制御だけOK・音声映像は有線必須**","ARP = **req はブロードキャスト / res はユニキャスト**、IP↔MAC 変換","ポート = **Primary / Secondary / Control** の3種","表の違い:**ARPテーブル=IP↔MAC(端末)** / **CAMテーブル=MAC↔ポート(スイッチ)**","2ポート=**既定スイッチド(両ポートを同一スイッチに挿さない)** / 冗長=独立IP・別網。1ポート機は**常に Primary**","MAC=**48bit**、前半=**OUI(ベンダー)** / 後半=デバイスID","Link Local=**169.254**・LAN外不可・DHCP来たら自動切替(本番中の挿入で**一瞬音切れ**)。サブネット外宛は**ゲートウェイ**が ARP表に載る"],"sec":"network"},{"id":"n06","title":"NW3 伝送 / フロー / QoS / 冗長","lead":"3rd Edition が踏み込む所。映像と同じで、概念だけでは足りず具体値まで問われる。だが軸は「送り先の決め方・束ね方・優先のしかた」の3つだけ。","cues":["**uni=1:1(既定) / multi=1:多(IGMP) / broad=1:全**。Dante メディアは**UDP**","**ユニフロー=最大4ch・約6Mbps**。5ch=2フロー","QoS=**DSCP**。**PTP=56(最優先)**。IGMP無し=マルチキャストが全ポートへ氾濫","冗長は**Secondary 専用の別系統**。**Primary に繋ぐと網が落ちる**(頻出ひっかけ)"],"sec":"network"},{"id":"n07","title":"NW4 物理層 / 配線 / スイッチ / PoE","lead":"3rd Edition で増えた IT インフラの基礎。数値マッチング・計算で出やすい。","cues":["5層=**App / Transport / Network / DataLink / Physical**。L2=フレーム(MAC) / L3=パケット(IP)","ケーブル=**CAT5e以上・1G・100m** / ファイバー約300m〜。スイッチは**managed 推奨**","PoE=**af 15.4 / at(+) 30 / bt③ 60 / bt④ 100W**。バジェットは**20%予約**","SFP距離:**SR 〜550m / LR 10km / ER 40km / ZR 80km**"],"sec":"network"},{"id":"n08","title":"04 クロック(同期)","lead":"デジタル機器はそれぞれ自前の時計で音を刻む。その時計が少しでもズレると、音にプチプチと雑音が出る。だから全機器に「同じ拍」を配る——それがクロック同期。","cues":["**クロック=メトロノーム**。Leader=1台のメトロノーム / Follower=それに合わせる全演奏者","方式は **PTP(IEEE 1588)**。grandmaster=チェス最上位=「最上位の時計」とこじつけて記憶","**Leader はネットワーク全体で1台**(レートごとではない=ひっかけ)。自動選出・設定不要、Clock Status で確認","Leader になれるのは **DVS Pro 限定**(標準 DVS は不可)・ユニキャストクロッキング可"],"sec":"platform"},{"id":"n09","title":"05 レイテンシ","lead":"レイテンシは「遅れ」ではなく「揃えるための、わざとの待ち時間」。全chを一斉にきれいに届けるために、受信側で少しだけ待つ——この発想の転換が要点。","cues":["TX/RX で**交渉、違えば長い方**が使われる","**達成レイテンシ=経路で一番遅い機器の下限**(ProS1=最小1ms、ch数で不変)","スイッチ1ホップ ≈ **20〜40μs** → ホップが多いほど余裕を取る","**決定論的=1msちょうど**(早くもない・精度1μs以下)。**下げると帯域増**","色:**灰=受信なし / 緑=時間内 / 橙=ギリギリ / 赤=超過**"],"sec":"platform"},{"id":"n10","title":"06 Dante Controller の操作","lead":"Dante Controller は網全体の操縦席。基本は**縦横の表(マトリクス)の交点をクリックして音を繋ぐ**ソフトで、ここで結線も設定もトラブル切り分けも行う。","cues":["結線の向き = **Rx が Tx を subscribe**","緑チェック=健全。**上=送信Tx × 左=受信Rx** の交点で繋ぐ","**機器名は購読前に確定**(後で改名=購読消失)","切り分けは**発見→クロック→購読→レイテンシ**の順","エラー:**三角!=Unresolved(改名)** / **回転矢印=レート不一致**。Preferred Encoding 既定=**PCM24**"],"sec":"platform"},{"id":"n11","title":"07 機器の発見と設定","lead":"Dante の気持ちよさの大半はここ——**同じ網に挿せば、機器が勝手に一覧に出てくる**。設定は機器ごとの画面で行う。","cues":["自動発見は **mDNS**(同一サブネット内で有効)","機器個別設定は **Device View**、現物特定は **Identify**","Device View の7タブ:Receive / Transmit / Status / Latency / Device Config / Network Config / **AES67 Config**"],"sec":"platform"},{"id":"n12","title":"08 ソフトウェアの整理","lead":"Dante 周りの主なソフトと役割分担。名前が似ていて混同しやすいので、「何をする道具か」で一度整理する。","cues":["必携は **Controller**(結線+設定)。それ以外は用途別の追加ソフト","**DVS=PCを機器化 / Via=アプリ間+SRC**(取り違え注意・同一PCで同時起動不可)","**Updater=FW更新 / DDM=大規模の集中管理**(L2/L3寄り)"],"sec":"platform"}]}</script>
+<script>
+"use strict";
+const DATA = JSON.parse(document.getElementById('corpus').textContent);
+const Q = DATA.questions, R = DATA.recall, SECS = DATA.sections;
+const SHORT = {audio:'AU', video:'VI', network:'NW', platform:'PF'};
+
+/* ============================================================
+   STORAGE LAYER — the only thing that changes when you move to
+   Supabase. Phase 2 = swap the two function bodies below.
+   ============================================================ */
+const CFG = { backend:'local', key:'dante_l1',
+              supabaseUrl:'', supabaseAnonKey:'' };  // ← Phase 2 でここだけ埋める
+
+/* localStorage は環境によっては触った瞬間に throw する
+   (file:// / プライベートモード / ストレージ無効)。
+   落ちる代わりにメモリへ退避し、保存されない事実は画面で伝える。 */
+const _mem = {};
+let STORAGE_OK = true;
+try{ localStorage.setItem('__probe','1'); localStorage.removeItem('__probe'); }
+catch(e){ STORAGE_OK = false; }
+const LS = {
+  get(k){ try{ return localStorage.getItem(k); }catch(e){ return _mem[k] ?? null; } },
+  set(k,v){ try{ localStorage.setItem(k,v); }catch(e){ _mem[k] = v; } }
+};
+
+const Store = {
+  async load(){
+    if(CFG.backend === 'supabase'){
+      const r = await fetch(`${CFG.supabaseUrl}/rest/v1/study_progress?id=eq.${CFG.key}&select=data`,
+        {headers:{apikey:CFG.supabaseAnonKey, Authorization:`Bearer ${CFG.supabaseAnonKey}`}});
+      if(!r.ok) throw new Error('load '+r.status);
+      const rows = await r.json();
+      return rows[0] ? rows[0].data : null;
+    }
+    const raw = LS.get(CFG.key);
+    return raw ? JSON.parse(raw) : null;
+  },
+  async save(state){
+    if(CFG.backend === 'supabase'){
+      const r = await fetch(`${CFG.supabaseUrl}/rest/v1/study_progress?on_conflict=id`, {
+        method:'POST',
+        headers:{apikey:CFG.supabaseAnonKey, Authorization:`Bearer ${CFG.supabaseAnonKey}`,
+                 'Content-Type':'application/json', Prefer:'resolution=merge-duplicates'},
+        body: JSON.stringify({id:CFG.key, data:state, updated_at:new Date().toISOString()})
+      });
+      if(!r.ok) throw new Error('save '+r.status);
+      LS.set(CFG.key, JSON.stringify(state)); // オフライン時の控え
+      return;
+    }
+    LS.set(CFG.key, JSON.stringify(state));
+  }
+};
+
+/* ---------------- state ---------------- */
+const TODAY = () => new Date().toISOString().slice(0,10);
+const DAYS  = [0, 1, 3, 7, 16];       // box0..4 の再出題間隔
+const HELD  = 3;                       // box>=3 で「回収済み」
+const plus  = (d) => { const t=new Date(); t.setDate(t.getDate()+d); return t.toISOString().slice(0,10); };
+
+let S = null;
+function blank(){
+  const s = {v:1, q:{}, r:{}, day:TODAY(), gained:0, last:null};
+  Q.forEach(x => s.q[x.id] = {b:0, due:'2000-01-01', miss:0});
+  R.forEach(x => s.r[x.id] = {b:0, due:'2000-01-01', miss:[]});
+  return s;
+}
+function heal(s){                      // 教材が増えても壊れないように
+  Q.forEach(x => s.q[x.id] ||= {b:0, due:'2000-01-01', miss:0});
+  R.forEach(x => s.r[x.id] ||= {b:0, due:'2000-01-01', miss:[]});
+  if(s.day !== TODAY()){ s.day = TODAY(); s.gained = 0; }
+  return s;
+}
+const persist = () => Store.save(S).catch(e => console.warn('save failed', e));
+
+function bump(rec, ok){
+  const before = rec.b;
+  rec.b = ok ? Math.min(4, rec.b+1) : 0;
+  rec.due = plus(DAYS[rec.b] ?? 1);   // DAYS[0]=0 は falsy。|| だと当日戻りが翌日に化ける
+  if(rec.b > before) S.gained++;
+  return rec.b > before;
+}
+
+/* ---------------- derived ---------------- */
+/* 欠け = いま自力で出せていない物。正解すれば即減り、落とせば戻る。毎日動く。
+   定着(メーター)は別物で b>=HELD。数字は動機、メーターは真実。 */
+const gapCount = () =>
+  Q.filter(x => S.q[x.id].b === 0).length +
+  R.reduce((n,x) => n + (S.r[x.id].b === 0 ? x.cues.length : 0), 0);
+
+function mastery(sec){
+  const qs = Q.filter(x => x.sec === sec), rs = R.filter(x => x.sec === sec);
+  const tot = qs.length + rs.reduce((n,x) => n + x.cues.length, 0);
+  const held = qs.filter(x => S.q[x.id].b >= HELD).length +
+               rs.reduce((n,x) => n + (S.r[x.id].b >= HELD ? x.cues.length : 0), 0);
+  return tot ? held/tot : 0;
+}
+const dueQ = sec => Q.filter(x => x.sec===sec && S.q[x.id].due <= TODAY());
+const dueR = sec => R.filter(x => x.sec===sec && S.r[x.id].due <= TODAY());
+const hasDue = sec => dueQ(sec).length > 0 || dueR(sec).length > 0;
+
+/* 今日やるのは1つだけ。選ばせない。 */
+function pick(){
+  const ranked = [...SECS].sort((a,b) => mastery(a.id) - mastery(b.id));
+  const sec = ranked.find(s => hasDue(s.id)) || ranked[0];
+  const rs = dueR(sec.id).sort((a,b) => S.r[a.id].due.localeCompare(S.r[b.id].due));
+  const note = rs[0] || R.filter(x => x.sec===sec.id).sort((a,b)=>S.r[a.id].b-S.r[b.id].b)[0];
+  const qs = dueQ(sec.id).sort((a,b) => (S.q[a.id].b - S.q[b.id].b) || (S.q[b.id].miss - S.q[a.id].miss)).slice(0,8);
+  return {sec, note, qs: qs.length ? qs : Q.filter(x=>x.sec===sec.id).sort((a,b)=>S.q[a.id].b-S.q[b.id].b).slice(0,8)};
+}
+
+/* 前回書けなかった項目 = ステップ1の欠けリスト。手で作らない。 */
+function openGaps(limit){
+  const out = [];
+  R.forEach(n => (S.r[n.id].miss||[]).forEach(i =>
+    n.cues[i] && out.push({from:n.title, text:n.cues[i]})));
+  Q.forEach(q => { if(S.q[q.id].miss > 0 && S.q[q.id].b === 0)
+    out.push({from:'4択', text:q.q}); });
+  return limit ? out.slice(0, limit) : out;
+}
+
+const md = t => String(t)
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  .replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+
+/* ---------------- home ---------------- */
+function home(){
+  const gaps = gapCount(), plan = pick(), open = openGaps(4);
+  const bridge = SECS.map(s => {
+    const m = mastery(s.id), lit = Math.round(m*18), gate = Math.round(.8*18);
+    const segs = Array.from({length:18}, (_,i) =>
+      `<span class="seg${i < lit ? ' on' : ''}${i >= gate ? ' over' : ''}"></span>`).join('');
+    return `<div class="strip${hasDue(s.id) ? ' due' : ''}">
+      <span class="clip"></span>
+      <div class="ladder">${segs}<span class="gate" style="bottom:80%"></span></div>
+      <span class="pct">${Math.round(m*100)}</span>
+      <span class="nm">${SHORT[s.id]}</span>
+    </div>`;
+  }).join('');
+
+  document.getElementById('app').innerHTML = `
+  <div class="readout">
+    <div class="val${gaps===0?' zero':''}">${gaps}</div>
+    <div class="cap silk">未回収の欠け</div>
+    <div class="delta${S.gained?'':' none'}">${S.gained ? '今日 +'+S.gained+' 回収' : '今日 まだ 0'}</div>
+  </div>
+  <div class="bridge">${bridge}
+    <div class="legend silk">メーター = 定着(3回自力で正解) · 横線 = 合格ライン 80% · 赤 = 今日の再出題あり</div>
+  </div>
+  <div class="next">
+    <div class="lbl silk">今日やるのはこれ</div>
+    <div class="title">${md(plan.note.title)}</div>
+    <div class="meta">${SECS.find(s=>s.id===plan.sec.id).name} · 4択 ${plan.qs.length}問 → 白紙復元 ${plan.note.cues.length}項目（任意）</div>
+    <button class="go" id="start">開始</button>
+  </div>
+  ${open.length ? `<div class="gaps">
+    <h2 class="silk">前回書けなかった所</h2>
+    ${open.map(g=>`<div class="gap">${md(g.text)}</div>`).join('')}
+  </div>` : `<div class="gaps"><p class="muted">欠けリストは空です。セッションを1回走らせると、書けなかった項目がここに自動で積まれます。</p></div>`}`;
+
+  document.getElementById('start').onclick = () => session(plan);
+}
+
+/* ---------------- session ---------------- */
+function session(plan){
+  const app = document.getElementById('app');
+  const total = plan.qs.length + 2;   // 4択 → 白紙 → 照合
+  let step = 0, qi = 0;
+  const hits = new Set();
+  const shell = (inner) => `<div class="stage">
+    <div class="crumb"><span class="silk">${SECS.find(s=>s.id===plan.sec.id).name}</span>
+      <button class="quit" id="quit">中断</button></div>
+    <div class="progress"><i style="width:${(step/total)*100}%"></i></div>${inner}</div>`;
+  const bind = () => { const q=document.getElementById('quit'); if(q) q.onclick = () => { persist(); home(); }; };
+
+  /* 2. 白紙復元 — いま入れた物を出す。60秒でいい。飛ばしてもいい。 */
+  function write(){
+    app.innerHTML = shell(`
+      <div class="sheet">
+        <div class="hint">白紙復元 · 60秒 · 教材は開かない</div>
+        <h3>${md(plan.note.title)}</h3>
+        <p class="lead">いま解いた範囲を、思い出せる分だけ書く。順番は適当でよい。間違っていてよい。</p>
+        <textarea id="pad" placeholder="ここに書き出す…"></textarea>
+      </div>
+      <button class="go" id="nx" style="margin-top:14px">書けた · 照合する</button>
+      <button class="go sec" id="sk" style="margin-top:8px">今日は飛ばす</button>`);
+    bind();
+    document.getElementById('nx').onclick = () => { step=plan.qs.length+1; check(); };
+    document.getElementById('sk').onclick = () => done();   // 進捗は4択ぶんが残る
+  }
+
+  /* 3. 照合 — 書けなかった項目が次回の欠けリストになる */
+  function check(){
+    app.innerHTML = shell(`
+      <p class="muted" style="margin:0 0 12px">書けていた項目をタップ。残りが次回の欠けリストになります。</p>
+      <div id="cues">${plan.note.cues.map((c,i)=>
+        `<button class="cue" data-i="${i}"><span class="tick">□</span><span class="txt">${md(c)}</span></button>`).join('')}</div>
+      <button class="go" id="nx" style="margin-top:14px">確定して4択へ</button>`);
+    bind();
+    document.querySelectorAll('.cue').forEach(el => el.onclick = () => {
+      const i = +el.dataset.i;
+      if(hits.has(i)){ hits.delete(i); el.classList.remove('hit'); el.querySelector('.tick').textContent='□'; }
+      else { hits.add(i); el.classList.add('hit'); el.querySelector('.tick').textContent='■'; }
+    });
+    document.getElementById('nx').onclick = () => {
+      const rec = S.r[plan.note.id];
+      rec.miss = plan.note.cues.map((_,i)=>i).filter(i => !hits.has(i));
+      bump(rec, hits.size / plan.note.cues.length >= 0.8);
+      persist(); done();
+    };
+  }
+
+  /* 1. 4択 — タップだけ。ここが入口。 */
+  function ask(){
+    if(qi >= plan.qs.length) return write();
+    const q = plan.qs[qi];
+    app.innerHTML = shell(`<div class="q">
+      <div class="stem">${md(q.q)}</div>
+      <div id="opts">${q.opts.map(o=>
+        `<button class="opt" data-k="${o.k}"><span class="k">${o.k}</span><span>${md(o.t)}</span></button>`).join('')}</div>
+      <div id="fb"></div></div>`);
+    bind();
+    document.querySelectorAll('.opt').forEach(el => el.onclick = () => {
+      const ok = el.dataset.k === q.a;
+      document.querySelectorAll('.opt').forEach(o => {
+        o.disabled = true;
+        if(o.dataset.k === q.a) o.classList.add('right');
+        else if(o === el) o.classList.add('wrong');
+      });
+      const rec = S.q[q.id]; if(!ok) rec.miss++; bump(rec, ok); persist();
+      document.getElementById('fb').innerHTML =
+        `<div class="why ${ok?'ok':'ng'}"><span class="verdict">${ok?'正解':'欠け'}</span>${md(q.why)}</div>
+         <button class="go ${ok?'':'sec'}" id="nx" style="margin-top:12px">次へ</button>`;
+      document.getElementById('nx').onclick = () => { qi++; step=qi; ask(); };
+      document.getElementById('nx').focus();
+    });
+  }
+
+  function done(){
+    const rest = openGaps();
+    app.innerHTML = `<div class="done">
+      <div class="n">+${S.gained}</div>
+      <div class="msg">今日 ${S.gained} 個 回収</div>
+      <div class="silk">未回収の欠け ${gapCount()}</div>
+      ${rest.length ? `<ul>${rest.slice(0,6).map(g=>`<li>${md(g.text)}</li>`).join('')}</ul>
+        <p class="silk" style="margin-top:14px">これが次回いちばん最初に出ます</p>` : ''}
+      <button class="go" id="hm" style="margin-top:22px">戻る</button></div>`;
+    persist();
+    document.getElementById('hm').onclick = home;
+  }
+  ask();
+}
+
+/* ---------------- boot ---------------- */
+(async () => {
+  const sync = document.getElementById('sync'), lbl = document.getElementById('syncLbl');
+  try{
+    S = heal((await Store.load()) || blank());
+    lbl.textContent = CFG.backend === 'supabase' ? 'Synced' : 'Local';
+  }catch(e){
+    console.warn(e);
+    const raw = LS.get(CFG.key);
+    S = heal(raw ? JSON.parse(raw) : blank());
+    sync.classList.add('off'); lbl.textContent = 'Offline';
+  }
+  if(!STORAGE_OK){ sync.classList.add('off'); lbl.textContent = '保存不可'; }
+  home();
+  if(!STORAGE_OK){
+    const w = document.createElement('div');
+    w.className = 'gap';
+    w.style.cssText = 'margin:12px 0 0;border-left-color:var(--led-over)';
+    w.innerHTML = '<b>この開き方では進捗が保存されません。</b>ブラウザのストレージが使えない状態です（プライベートモード、またはファイルを直接開いている場合に起きます）。URL から開くと保存されます。';
+    document.getElementById('app').appendChild(w);
+  }
+})();
+</script>
+</body>
+</html>
